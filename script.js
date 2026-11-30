@@ -5,6 +5,8 @@
    3. Theme toggle (persisted)
    4. Project filter
    5. Scroll-reveal with IntersectionObserver
+   6. Stats count-up
+   7. Image lightbox
    ========================================================================== */
 (function () {
   "use strict";
@@ -107,7 +109,19 @@
   });
 
   /* ---------- 4. Project filter ---------- */
+  /* After a card finishes its slow reveal, hand it over to the short hover
+     transitions (.is-done) so hover lift does not inherit the 600ms reveal timing. */
+  function markDoneOnReveal(el) {
+    function onEnd(e) {
+      if (e.target !== el || e.propertyName !== "opacity") return;
+      el.classList.add("is-done");
+      el.removeEventListener("transitionend", onEnd);
+    }
+    el.addEventListener("transitionend", onEnd);
+  }
+
   var filterButtons = document.querySelectorAll(".filter");
+  var projectsGrid = document.getElementById("projects-grid");
   var cards = document.querySelectorAll("#projects-grid .project");
   var emptyState = document.getElementById("empty-state");
 
@@ -127,11 +141,18 @@
         var show = filter === "all" || tags.indexOf(filter) !== -1;
         card.hidden = !show;
         if (show) {
+          card.style.setProperty("--n", String(visible)); /* stagger position */
           visible += 1;
           card.classList.add("is-visible"); /* never leave a revealed card invisible */
+          card.classList.add("is-done");    /* filtered cards animate via .is-filtering instead */
         }
       });
       emptyState.hidden = visible !== 0;
+
+      /* Replay the short cascade on the cards that remain */
+      projectsGrid.classList.remove("is-filtering");
+      void projectsGrid.offsetWidth; /* restart the animation */
+      projectsGrid.classList.add("is-filtering");
     });
   });
 
@@ -142,6 +163,7 @@
     var io = new IntersectionObserver(function (entries, observer) {
       entries.forEach(function (entry) {
         if (entry.isIntersecting) {
+          if (entry.target.classList.contains("card")) markDoneOnReveal(entry.target);
           entry.target.classList.add("is-visible");
           observer.unobserve(entry.target);
         }
@@ -150,6 +172,51 @@
     revealEls.forEach(function (el) { io.observe(el); });
   } else {
     revealEls.forEach(function (el) { el.classList.add("is-visible"); });
+  }
+
+  /* ---------- 6. Stats count-up (first visit delight; skipped for reduced motion) ---------- */
+  if (!prefersReducedMotion) {
+    document.querySelectorAll(".stats dd").forEach(function (dd) {
+      var target = parseInt(dd.textContent, 10);
+      if (isNaN(target)) return;
+      var duration = 900;
+      var startDelay = 700; /* lets the hero entrance finish first */
+      dd.textContent = "0";
+
+      setTimeout(function () {
+        var t0 = null;
+        function step(ts) {
+          if (t0 === null) t0 = ts;
+          var p = Math.min((ts - t0) / duration, 1);
+          var eased = 1 - Math.pow(1 - p, 5); /* ease-out */
+          dd.textContent = String(Math.round(target * eased));
+          if (p < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }, startDelay);
+    });
+  }
+
+  /* ---------- 7. Image lightbox ---------- */
+  var lightbox = document.getElementById("lightbox");
+  var lightboxImg = document.getElementById("lightbox-img");
+
+  if (lightbox && lightboxImg) {
+    document.querySelectorAll(".zoom").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var img = btn.querySelector("img");
+        lightboxImg.src = img.currentSrc || img.src;
+        lightboxImg.alt = img.alt;
+        lightbox.showModal();
+      });
+    });
+
+    /* Clicking the backdrop or the close button closes it (Esc works by default) */
+    lightbox.addEventListener("click", function (e) {
+      if (e.target === lightbox || e.target.classList.contains("lightbox-close")) {
+        lightbox.close();
+      }
+    });
   }
 
   /* ---------- Footer year ---------- */
